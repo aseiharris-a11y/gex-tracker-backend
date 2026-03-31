@@ -1,108 +1,41 @@
-/**
- * Format a large number with compact notation: $2.3B, $450M, $12.5K
- */
-export function formatCompactCurrency(value: number | null | undefined): string {
-  if (value == null || isNaN(value)) return "—";
+export function formatGex(value: number): string {
+  const abs = Math.abs(value);
+  if (abs >= 1e9) return `$${(value / 1e9).toFixed(2)}B`;
+  if (abs >= 1e6) return `$${(value / 1e6).toFixed(1)}M`;
+  if (abs >= 1e3) return `$${(value / 1e3).toFixed(0)}K`;
+  return `$${value.toFixed(0)}`;
+}
+
+export function formatPrice(value: number): string {
+  return value.toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+}
+
+export function formatPercent(value: number): string {
+  const sign = value >= 0 ? "+" : "";
+  return `${sign}${value.toFixed(2)}%`;
+}
+
+export function formatCompactGex(value: number): string {
   const abs = Math.abs(value);
   const sign = value < 0 ? "-" : "";
-
-  if (abs >= 1e9) {
-    return `${sign}$${(abs / 1e9).toFixed(1)}B`;
-  }
-  if (abs >= 1e6) {
-    return `${sign}$${(abs / 1e6).toFixed(1)}M`;
-  }
-  if (abs >= 1e3) {
-    return `${sign}$${(abs / 1e3).toFixed(1)}K`;
-  }
+  if (abs >= 1e9) return `${sign}$${(abs / 1e9).toFixed(1)}B`;
+  if (abs >= 1e6) return `${sign}$${(abs / 1e6).toFixed(0)}M`;
+  if (abs >= 1e3) return `${sign}$${(abs / 1e3).toFixed(0)}K`;
   return `${sign}$${abs.toFixed(0)}`;
 }
 
-/**
- * Format a number as currency with commas: $1,234.56
- */
-export function formatCurrency(value: number | null | undefined, decimals = 2): string {
-  if (value == null || isNaN(value)) return "—";
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-    minimumFractionDigits: decimals,
-    maximumFractionDigits: decimals,
-  }).format(value);
-}
-
-/**
- * Format a number with commas: 1,234,567
- */
-export function formatNumber(value: number | null | undefined, decimals = 0): string {
-  if (value == null || isNaN(value)) return "—";
-  return new Intl.NumberFormat("en-US", {
-    minimumFractionDigits: decimals,
-    maximumFractionDigits: decimals,
-  }).format(value);
-}
-
-/**
- * Format percentage: +2.5% or -1.3%
- */
-export function formatPercent(value: number | null | undefined, decimals = 2): string {
-  if (value == null || isNaN(value)) return "—";
-  const sign = value > 0 ? "+" : "";
-  return `${sign}${value.toFixed(decimals)}%`;
-}
-
-/**
- * Format a GEX value for chart tooltip: $1.23B, $456.7M, etc.
- */
-export function formatGexValue(value: number | null | undefined): string {
-  if (value == null || isNaN(value)) return "—";
-  const abs = Math.abs(value);
-  const sign = value < 0 ? "-" : "";
-
-  if (abs >= 1e9) {
-    return `${sign}$${(abs / 1e9).toFixed(2)}B`;
-  }
-  if (abs >= 1e6) {
-    return `${sign}$${(abs / 1e6).toFixed(1)}M`;
-  }
-  if (abs >= 1e3) {
-    return `${sign}$${(abs / 1e3).toFixed(1)}K`;
-  }
-  return `${sign}$${abs.toFixed(0)}`;
-}
-
-/**
- * Format a date string for display
- */
-export function formatDate(dateStr: string | null | undefined): string {
-  if (!dateStr) return "—";
-  try {
-    const d = new Date(dateStr);
-    return d.toLocaleDateString("en-US", {
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-    });
-  } catch {
-    return dateStr;
-  }
-}
-
-/**
- * Format a timestamp for "last updated" display
- */
-export function formatTimestamp(dateStr: string | null | undefined): string {
-  if (!dateStr) return "—";
-  try {
-    const d = new Date(dateStr);
-    return d.toLocaleString("en-US", {
-      month: "short",
-      day: "numeric",
-      hour: "numeric",
-      minute: "2-digit",
-      hour12: true,
-    });
-  } catch {
-    return dateStr;
-  }
+export function timeAgo(isoString: string): string {
+  const now = new Date();
+  const then = new Date(isoString);
+  const diffMs = now.getTime() - then.getTime();
+  const mins = Math.floor(diffMs / 60000);
+  if (mins < 1) return "Just now";
+  if (mins < 60) return `${mins}m ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  const days = Math.floor(hrs / 24);
+  return `${days}d ago`;
 }

@@ -1,7 +1,7 @@
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { formatCurrency, formatCompactCurrency, formatPercent } from "@/lib/format";
-import { TrendingUp, TrendingDown, ArrowUpDown, Activity } from "lucide-react";
+import { formatPrice, formatGex, formatPercent } from "@/lib/format";
+import { TrendingUp, TrendingDown, Activity, Crosshair, DollarSign, Gauge } from "lucide-react";
 
 interface KpiCardsProps {
   gexData: any;
@@ -12,11 +12,11 @@ interface KpiCardsProps {
 export function KpiCards({ gexData, levelsData, isLoading }: KpiCardsProps) {
   if (isLoading) {
     return (
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {[...Array(4)].map((_, i) => (
-          <Card key={i} className="p-4 bg-card border-border">
+          <Card key={i} className="p-4">
             <Skeleton className="h-3 w-20 mb-3" />
-            <Skeleton className="h-7 w-28 mb-2" />
+            <Skeleton className="h-6 w-28 mb-1" />
             <Skeleton className="h-3 w-16" />
           </Card>
         ))}
@@ -24,86 +24,79 @@ export function KpiCards({ gexData, levelsData, isLoading }: KpiCardsProps) {
     );
   }
 
-  const price = gexData?.underlying_price;
-  const gammaFlip = gexData?.gamma_flip ?? levelsData?.gamma_flip;
-  const netGex = gexData?.net_gex;
-  const isPositiveGamma = gammaFlip != null && price != null ? price > gammaFlip : null;
-  const flipDistance =
-    gammaFlip != null && price != null && price !== 0
-      ? ((gammaFlip - price) / price) * 100
-      : null;
-
-  const cards = [
-    {
-      label: "Current Price",
-      value: price != null ? formatCurrency(price) : "—",
-      sub: gexData?.as_of ? `As of ${new Date(gexData.as_of).toLocaleDateString()}` : null,
-      icon: <Activity className="h-4 w-4" />,
-      color: "text-primary",
-    },
-    {
-      label: "Gamma Flip",
-      value: gammaFlip != null ? formatCurrency(gammaFlip) : "—",
-      sub: flipDistance != null ? `${formatPercent(flipDistance)} from spot` : null,
-      icon: <ArrowUpDown className="h-4 w-4" />,
-      color: "text-amber-500",
-    },
-    {
-      label: "Net GEX",
-      value: netGex != null ? formatCompactCurrency(netGex) : "—",
-      sub: netGex != null ? (netGex > 0 ? "Dealer long gamma" : "Dealer short gamma") : null,
-      icon: netGex != null && netGex > 0
-        ? <TrendingUp className="h-4 w-4" />
-        : <TrendingDown className="h-4 w-4" />,
-      color: netGex != null ? (netGex > 0 ? "text-emerald-500" : "text-red-500") : "text-muted-foreground",
-    },
-    {
-      label: "Gamma Regime",
-      value: isPositiveGamma != null
-        ? isPositiveGamma
-          ? "POSITIVE"
-          : "NEGATIVE"
-        : "—",
-      sub: isPositiveGamma != null
-        ? isPositiveGamma
-          ? "Low volatility expected"
-          : "High volatility expected"
-        : null,
-      icon: isPositiveGamma != null
-        ? isPositiveGamma
-          ? <TrendingUp className="h-4 w-4" />
-          : <TrendingDown className="h-4 w-4" />
-        : <Activity className="h-4 w-4" />,
-      color: isPositiveGamma != null
-        ? isPositiveGamma
-          ? "text-emerald-500"
-          : "text-red-500"
-        : "text-muted-foreground",
-    },
-  ];
+  const spotPrice = gexData?.underlying_price || levelsData?.underlying_price || 0;
+  const gammaFlip = gexData?.gamma_flip || levelsData?.gamma_flip || 0;
+  const netGex = gexData?.net_gex || 0;
+  const flipDistance = spotPrice && gammaFlip ? ((spotPrice - gammaFlip) / spotPrice) * 100 : 0;
+  const isPositiveGamma = spotPrice > gammaFlip;
 
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-      {cards.map((card) => (
-        <Card
-          key={card.label}
-          className="p-4 bg-card border-border hover:border-primary/20 transition-colors"
-          data-testid={`kpi-${card.label.toLowerCase().replace(/\s+/g, "-")}`}
-        >
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-              {card.label}
-            </span>
-            <span className={card.color}>{card.icon}</span>
+    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      {/* Spot Price */}
+      <Card className="p-4 border-card-border">
+        <div className="flex items-center gap-1.5 text-muted-foreground mb-1">
+          <DollarSign className="h-3.5 w-3.5" />
+          <span className="text-xs font-medium uppercase tracking-wide">Spot Price</span>
+        </div>
+        <div className="font-mono text-lg font-semibold tabular-nums" data-testid="text-spot-price">
+          {spotPrice ? formatPrice(spotPrice) : "—"}
+        </div>
+      </Card>
+
+      {/* Gamma Flip */}
+      <Card className="p-4 border-card-border">
+        <div className="flex items-center gap-1.5 text-muted-foreground mb-1">
+          <Crosshair className="h-3.5 w-3.5" />
+          <span className="text-xs font-medium uppercase tracking-wide">Gamma Flip</span>
+        </div>
+        <div className="font-mono text-lg font-semibold tabular-nums" data-testid="text-gamma-flip">
+          {gammaFlip ? formatPrice(gammaFlip) : "—"}
+        </div>
+        {spotPrice && gammaFlip ? (
+          <div className={`text-xs font-mono tabular-nums mt-0.5 ${flipDistance >= 0 ? "text-green-500" : "text-red-500"}`}>
+            {formatPercent(flipDistance)} from spot
           </div>
-          <div className={`text-xl font-semibold font-mono tabular-nums ${card.color}`}>
-            {card.value}
-          </div>
-          {card.sub && (
-            <p className="text-xs text-muted-foreground mt-1">{card.sub}</p>
-          )}
-        </Card>
-      ))}
+        ) : null}
+      </Card>
+
+      {/* Net GEX */}
+      <Card className="p-4 border-card-border">
+        <div className="flex items-center gap-1.5 text-muted-foreground mb-1">
+          <Activity className="h-3.5 w-3.5" />
+          <span className="text-xs font-medium uppercase tracking-wide">Net GEX</span>
+        </div>
+        <div className={`font-mono text-lg font-semibold tabular-nums ${netGex >= 0 ? "text-green-500" : "text-red-500"}`} data-testid="text-net-gex">
+          {netGex ? formatGex(netGex) : "—"}
+        </div>
+        <div className="text-xs text-muted-foreground mt-0.5">per 1% move</div>
+      </Card>
+
+      {/* Regime */}
+      <Card className="p-4 border-card-border">
+        <div className="flex items-center gap-1.5 text-muted-foreground mb-1">
+          <Gauge className="h-3.5 w-3.5" />
+          <span className="text-xs font-medium uppercase tracking-wide">Regime</span>
+        </div>
+        <div className="flex items-center gap-2" data-testid="text-regime">
+          <div className={`w-2.5 h-2.5 rounded-full regime-pulse ${isPositiveGamma ? "bg-green-500" : "bg-red-500"}`} />
+          <span className={`text-lg font-semibold ${isPositiveGamma ? "text-green-500" : "text-red-500"}`}>
+            {spotPrice && gammaFlip ? (isPositiveGamma ? "Positive" : "Negative") : "—"}
+          </span>
+        </div>
+        <div className="text-xs text-muted-foreground mt-0.5 flex items-center gap-1">
+          {isPositiveGamma ? (
+            <>
+              <TrendingDown className="h-3 w-3" />
+              Stabilizing (dealers sell rips, buy dips)
+            </>
+          ) : spotPrice && gammaFlip ? (
+            <>
+              <TrendingUp className="h-3 w-3" />
+              Amplifying (dealers accelerate moves)
+            </>
+          ) : null}
+        </div>
+      </Card>
     </div>
   );
 }

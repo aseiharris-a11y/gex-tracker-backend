@@ -1,118 +1,139 @@
-import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useState, useEffect } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
+import { queryClient } from "@/lib/queryClient";
+import { Button } from "@/components/ui/button";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { KpiCards } from "@/components/kpi-cards";
 import { KeyLevels } from "@/components/key-levels";
-import { GexChart, CallPutBreakdownChart } from "@/components/gex-chart";
+import { GexChart } from "@/components/gex-chart";
 import { HistoryTable } from "@/components/history-table";
 import { SettingsModal } from "@/components/settings-modal";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { formatTimestamp } from "@/lib/format";
-import {
-  Settings,
-  Sun,
-  Moon,
-  RefreshCw,
-  AlertTriangle,
-  KeyRound,
-} from "lucide-react";
+import { OptionChain } from "@/components/option-chain";
+import { RefreshCw, Sun, Moon, AlertTriangle, Key, Play } from "lucide-react";
+import { timeAgo } from "@/lib/format";
 
-interface DashboardProps {
-  isDark: boolean;
-  onToggleTheme: () => void;
-}
-
-export default function Dashboard({ isDark, onToggleTheme }: DashboardProps) {
+export default function Dashboard() {
   const [symbol, setSymbol] = useState<"SPY" | "SPX">("SPY");
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [isDark, setIsDark] = useState(true);
+  const [lastFetched, setLastFetched] = useState<string | null>(null);
+  const [demoMode, setDemoMode] = useState(false);
 
-  const { data: apiKeyStatus } = useQuery<{
-    key: string;
-    value: string | null;
-    hasKey?: boolean;
-  }>({
+  useEffect(() => {
+    if (isDark) {
+      document.documentElement.classList.add("dark");
+    } else {
+      document.documentElement.classList.remove("dark");
+    }
+  }, [isDark]);
+
+  // Check if API key is set
+  const { data: apiKeySetting } = useQuery<{ key: string; value: string | null; isSet?: boolean }>({
     queryKey: ["/api/settings/flashalpha_api_key"],
   });
 
-  const hasApiKey = apiKeyStatus?.hasKey === true;
+  const hasApiKey = apiKeySetting?.isSet;
+  const dataEnabled = !!hasApiKey || demoMode;
+  const apiPrefix = demoMode ? "/api/demo" : "/api";
 
+  // GEX data
   const {
     data: gexData,
     isLoading: gexLoading,
-    error: gexError,
+    isFetching: gexFetching,
     refetch: refetchGex,
+    error: gexError,
   } = useQuery({
-    queryKey: ["/api/gex", symbol],
-    queryFn: async ({ queryKey }) => {
-      const res = await apiRequest("GET", `/api/gex/${queryKey[1]}`);
-      return res.json();
+    queryKey: [apiPrefix + "/gex", symbol],
+    queryFn: async () => {
+      const res = await apiRequest("GET", `${apiPrefix}/gex/${symbol}`);
+      const data = await res.json();
+      setLastFetched(new Date().toISOString());
+      return data;
     },
-    enabled: hasApiKey,
-    staleTime: 5 * 60 * 1000,
+    enabled: dataEnabled,
+    staleTime: demoMode ? Infinity : 5 * 60 * 1000,
+    retry: false,
   });
 
+  // Levels data
   const {
     data: levelsData,
     isLoading: levelsLoading,
-    error: levelsError,
+    isFetching: levelsFetching,
     refetch: refetchLevels,
+    error: levelsError,
   } = useQuery({
-    queryKey: ["/api/levels", symbol],
-    queryFn: async ({ queryKey }) => {
-      const res = await apiRequest("GET", `/api/levels/${queryKey[1]}`);
+    queryKey: [apiPrefix + "/levels", symbol],
+    queryFn: async () => {
+      const res = await apiRequest("GET", `${apiPrefix}/levels/${symbol}`);
       return res.json();
     },
-    enabled: hasApiKey,
-    staleTime: 5 * 60 * 1000,
+    enabled: dataEnabled,
+    staleTime: demoMode ? Infinity : 5 * 60 * 1000,
+    retry: false,
+  });
+
+  // History
+  const { data: historyData, isLoading: historyLoading } = useQuery({
+    queryKey: ["/api/history", symbol],
+    queryFn: async () => {
+      const res = await apiRequest("GET", `/api/history/${symbol}`);
+      return res.json();
+    },
+    staleTime: 60 * 1000,
   });
 
   const isLoading = gexLoading || levelsLoading;
-  const hasError = gexError || levelsError;
+  const isFetching = gexFetching || levelsFetching;
+  const hasError = !demoMode && (gexError || levelsError);
 
   const handleRefresh = () => {
     refetchGex();
     refetchLevels();
+    queryClient.invalidateQueries({ queryKey: ["/api/history", symbol] });
   };
+
+  const spotPrice = gexData?.underlying_price || levelsData?.underlying_price || 0;
 
   return (
     <div className="min-h-screen bg-background">
       {/* Header */}
-      <header className="sticky top-0 z-20 bg-background/80 backdrop-blur-md border-b border-border">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between">
+      <header className="sticky top-0 z-30 border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80">
+        <div className="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            {/* SVG Logo: gamma wave pulse */}
-            <svg
-              viewBox="0 0 32 32"
-              fill="none"
-              className="h-7 w-7 text-primary shrink-0"
-              aria-label="GEX Tracker logo"
-            >
+            {/* Logo */}
+            <svg width="28" height="28" viewBox="0 0 32 32" fill="none" aria-label="GEX Tracker logo">
+              <rect width="32" height="32" rx="6" className="fill-primary/10" />
               <path
-                d="M2 20 L8 20 L11 8 L15 26 L19 12 L22 20 L26 20 L30 20"
-                stroke="currentColor"
+                d="M6 20 C10 10, 14 26, 18 14 C20 8, 22 22, 26 12"
+                className="stroke-primary"
                 strokeWidth="2.5"
                 strokeLinecap="round"
-                strokeLinejoin="round"
+                fill="none"
               />
-              <circle cx="15" cy="16" r="14" stroke="currentColor" strokeWidth="1.5" opacity="0.2" />
+              <circle cx="18" cy="14" r="2.5" className="fill-amber-400" />
             </svg>
-            <h1 className="text-base font-semibold tracking-tight">
-              GEX Tracker
-            </h1>
+            <div>
+              <h1 className="text-base font-semibold tracking-tight">GEX Tracker</h1>
+              <p className="text-[10px] text-muted-foreground uppercase tracking-widest">
+                Gamma Exposure Dashboard
+                {demoMode && <span className="ml-2 text-amber-400">(Demo)</span>}
+              </p>
+            </div>
           </div>
 
           <div className="flex items-center gap-2">
-            {/* Symbol selector */}
-            <div className="flex items-center bg-muted rounded-md p-0.5" data-testid="symbol-selector">
+            {/* Symbol toggle */}
+            <div className="flex items-center bg-muted rounded-md p-0.5">
               {(["SPY", "SPX"] as const).map((s) => (
                 <button
                   key={s}
+                  data-testid={`btn-symbol-${s.toLowerCase()}`}
                   onClick={() => setSymbol(s)}
-                  data-testid={`button-symbol-${s.toLowerCase()}`}
-                  className={`px-3 py-1 text-sm font-medium rounded transition-colors ${
+                  className={`px-3 py-1 text-xs font-semibold rounded-sm transition-colors ${
                     symbol === s
-                      ? "bg-primary text-primary-foreground shadow-sm"
+                      ? "bg-primary text-primary-foreground"
                       : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
@@ -121,117 +142,138 @@ export default function Dashboard({ isDark, onToggleTheme }: DashboardProps) {
               ))}
             </div>
 
-            {/* Last updated */}
-            {gexData?.as_of && (
-              <span className="hidden sm:block text-xs text-muted-foreground ml-2" data-testid="text-last-updated">
-                Updated {formatTimestamp(gexData.as_of)}
-              </span>
-            )}
-
             {/* Refresh */}
-            {hasApiKey && (
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={handleRefresh}
-                disabled={isLoading}
-                data-testid="button-refresh"
-                className="h-8 w-8"
-              >
-                <RefreshCw className={`h-4 w-4 ${isLoading ? "animate-spin" : ""}`} />
-              </Button>
-            )}
-
-            {/* Settings */}
             <Button
               variant="ghost"
               size="icon"
-              onClick={() => setSettingsOpen(true)}
-              data-testid="button-settings"
-              className="h-8 w-8"
+              onClick={handleRefresh}
+              disabled={isFetching || !dataEnabled}
+              data-testid="btn-refresh"
             >
-              <Settings className="h-4 w-4" />
+              <RefreshCw className={`h-4 w-4 ${isFetching ? "animate-spin" : ""}`} />
             </Button>
+
+            {/* Last updated */}
+            {lastFetched && (
+              <span className="text-[10px] text-muted-foreground font-mono tabular-nums hidden sm:inline">
+                {timeAgo(lastFetched)}
+              </span>
+            )}
 
             {/* Theme toggle */}
             <Button
               variant="ghost"
               size="icon"
-              onClick={onToggleTheme}
-              data-testid="button-theme-toggle"
-              className="h-8 w-8"
+              onClick={() => setIsDark(!isDark)}
+              data-testid="btn-theme-toggle"
             >
               {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </Button>
+
+            <SettingsModal />
           </div>
         </div>
       </header>
 
-      {/* Main Content */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 py-4 space-y-4">
-        {/* No API Key Warning */}
-        {!hasApiKey && (
-          <div
-            className="flex items-center gap-3 bg-amber-500/10 border border-amber-500/20 rounded-lg p-4"
-            data-testid="alert-no-api-key"
+      {/* Main content */}
+      <main className="max-w-7xl mx-auto px-4 py-4">
+        <Tabs defaultValue="dashboard" className="space-y-4">
+          {/* Tab bar */}
+          <TabsList
+            className="h-8 bg-muted/50 border border-border/50 p-0.5"
+            data-testid="main-tabs-list"
           >
-            <KeyRound className="h-5 w-5 text-amber-500 shrink-0" />
-            <div className="flex-1">
-              <p className="text-sm font-medium text-amber-500">API key required</p>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                Configure your FlashAlpha API key to fetch live gamma exposure data.
-              </p>
-            </div>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => setSettingsOpen(true)}
-              data-testid="button-setup-api-key"
-              className="border-amber-500/30 text-amber-500 hover:bg-amber-500/10"
+            <TabsTrigger
+              value="dashboard"
+              className="h-7 px-4 text-xs font-medium"
+              data-testid="tab-dashboard"
             >
-              Setup
-            </Button>
-          </div>
-        )}
+              Dashboard
+            </TabsTrigger>
+            <TabsTrigger
+              value="option-chain"
+              className="h-7 px-4 text-xs font-medium"
+              data-testid="tab-option-chain"
+            >
+              Option Chain
+            </TabsTrigger>
+          </TabsList>
 
-        {/* Error State */}
-        {hasError && hasApiKey && (
-          <div className="flex items-center gap-3 bg-destructive/10 border border-destructive/20 rounded-lg p-4">
-            <AlertTriangle className="h-5 w-5 text-destructive shrink-0" />
-            <div className="flex-1">
-              <p className="text-sm font-medium text-destructive">Error fetching data</p>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                {(gexError as Error)?.message || (levelsError as Error)?.message || "Unknown error"}
-              </p>
+          {/* Dashboard tab */}
+          <TabsContent value="dashboard" className="space-y-4 mt-0">
+            {/* Setup prompt if no API key */}
+            {!hasApiKey && !demoMode && (
+              <div className="bg-amber-500/10 border border-amber-500/30 rounded-lg p-4 flex items-start gap-3">
+                <Key className="h-5 w-5 text-amber-400 mt-0.5 shrink-0" />
+                <div className="flex-1">
+                  <h3 className="text-sm font-semibold text-amber-400">API Key Required</h3>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Click the gear icon above to enter your FlashAlpha API key.
+                    Get a free key at{" "}
+                    <a href="https://flashalpha.com/pricing" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
+                      flashalpha.com
+                    </a>{" "}
+                    — no credit card required (5 requests/day).
+                  </p>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    className="mt-3"
+                    onClick={() => setDemoMode(true)}
+                    data-testid="btn-load-demo"
+                  >
+                    <Play className="h-3 w-3 mr-1.5" />
+                    Preview with Demo Data
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            {/* Error display */}
+            {hasError && (
+              <div className="bg-red-500/10 border border-red-500/30 rounded-lg p-4 flex items-start gap-3">
+                <AlertTriangle className="h-5 w-5 text-red-500 mt-0.5 shrink-0" />
+                <div>
+                  <h3 className="text-sm font-semibold text-red-500">Error Fetching Data</h3>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    {(gexError as Error)?.message || (levelsError as Error)?.message || "Failed to load data. Check your API key and try again."}
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {/* KPI Cards */}
+            <KpiCards gexData={gexData} levelsData={levelsData} isLoading={isLoading && dataEnabled} />
+
+            {/* Key Levels */}
+            <KeyLevels levelsData={levelsData} spotPrice={spotPrice} isLoading={levelsLoading && dataEnabled} />
+
+            {/* GEX Chart */}
+            <GexChart gexData={gexData} isLoading={gexLoading && dataEnabled} />
+
+            {/* History */}
+            <HistoryTable snapshots={historyData || []} isLoading={historyLoading} />
+
+            {/* Footer */}
+            <div className="text-center py-4 text-[10px] text-muted-foreground">
+              Data powered by{" "}
+              <a href="https://flashalpha.com" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
+                FlashAlpha
+              </a>
+              {" "}· Options data for informational purposes only · Not financial advice
             </div>
-            <Button size="sm" variant="outline" onClick={handleRefresh}>
-              Retry
-            </Button>
-          </div>
-        )}
+          </TabsContent>
 
-        {/* KPI Cards */}
-        <KpiCards
-          gexData={gexData}
-          levelsData={levelsData}
-          isLoading={isLoading && hasApiKey}
-        />
-
-        {/* Key Levels */}
-        <KeyLevels levelsData={levelsData} isLoading={levelsLoading && hasApiKey} />
-
-        {/* GEX Chart */}
-        <GexChart gexData={gexData} isLoading={gexLoading && hasApiKey} />
-
-        {/* Call/Put Breakdown */}
-        <CallPutBreakdownChart gexData={gexData} isLoading={gexLoading && hasApiKey} />
-
-        {/* History Table */}
-        <HistoryTable symbol={symbol} />
+          {/* Option Chain tab */}
+          <TabsContent value="option-chain" className="mt-0">
+            <OptionChain
+              symbol={symbol}
+              demoMode={demoMode}
+              apiPrefix={apiPrefix}
+            />
+          </TabsContent>
+        </Tabs>
       </main>
-
-      {/* Settings Modal */}
-      <SettingsModal open={settingsOpen} onOpenChange={setSettingsOpen} />
     </div>
   );
 }

@@ -1,104 +1,91 @@
-import { useQuery } from "@tanstack/react-query";
 import { Card } from "@/components/ui/card";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { Skeleton } from "@/components/ui/skeleton";
-import { formatCurrency, formatCompactCurrency, formatDate } from "@/lib/format";
+import { formatPrice, formatGex } from "@/lib/format";
+import { History } from "lucide-react";
 
 interface HistoryTableProps {
-  symbol: string;
+  snapshots: any[];
+  isLoading: boolean;
 }
 
-interface SnapshotRow {
-  id: number;
-  symbol: string;
-  snapshotDate: string;
-  netGex: number | null;
-  gammaFlip: number | null;
-  underlyingPrice: number | null;
-  createdAt: string;
-}
-
-export function HistoryTable({ symbol }: HistoryTableProps) {
-  const { data: history, isLoading } = useQuery<SnapshotRow[]>({
-    queryKey: ["/api/history", symbol],
-    queryFn: async ({ queryKey }) => {
-      const { apiRequest } = await import("@/lib/queryClient");
-      const res = await apiRequest("GET", `/api/history/${queryKey[1]}`);
-      return res.json();
-    },
-  });
-
+export function HistoryTable({ snapshots, isLoading }: HistoryTableProps) {
   if (isLoading) {
     return (
-      <Card className="p-4 bg-card border-border">
-        <Skeleton className="h-3 w-36 mb-4" />
+      <Card className="p-4 border-card-border">
+        <Skeleton className="h-4 w-36 mb-3" />
         <div className="space-y-2">
-          {[...Array(5)].map((_, i) => (
-            <Skeleton key={i} className="h-8 w-full" />
-          ))}
+          {[...Array(5)].map((_, i) => <Skeleton key={i} className="h-8 w-full" />)}
         </div>
       </Card>
     );
   }
 
-  if (!history?.length) {
+  if (!snapshots || snapshots.length === 0) {
     return (
-      <Card className="p-4 bg-card border-border" data-testid="history-empty">
-        <h3 className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-3">
-          Historical Snapshots
-        </h3>
-        <p className="text-sm text-muted-foreground">
-          No historical snapshots yet. Data is cached daily when you fetch GEX data.
-        </p>
+      <Card className="p-4 border-card-border">
+        <div className="flex items-center gap-2 mb-3">
+          <History className="h-4 w-4 text-muted-foreground" />
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">History</h2>
+        </div>
+        <p className="text-sm text-muted-foreground">No snapshots yet. Data is cached each time you fetch.</p>
       </Card>
     );
   }
 
   return (
-    <Card className="p-4 bg-card border-border" data-testid="history-table">
-      <h3 className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-3">
-        Historical Snapshots
-      </h3>
+    <Card className="p-4 border-card-border">
+      <div className="flex items-center gap-2 mb-3">
+        <History className="h-4 w-4 text-muted-foreground" />
+        <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+          Daily Snapshots ({snapshots.length})
+        </h2>
+      </div>
       <div className="overflow-x-auto">
-        <Table>
-          <TableHeader>
-            <TableRow className="border-border hover:bg-transparent">
-              <TableHead className="text-xs text-muted-foreground font-medium">Date</TableHead>
-              <TableHead className="text-xs text-muted-foreground font-medium">Symbol</TableHead>
-              <TableHead className="text-xs text-muted-foreground font-medium text-right">Price</TableHead>
-              <TableHead className="text-xs text-muted-foreground font-medium text-right">Gamma Flip</TableHead>
-              <TableHead className="text-xs text-muted-foreground font-medium text-right">Net GEX</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {history.map((row) => (
-              <TableRow key={row.id} className="border-border" data-testid={`history-row-${row.id}`}>
-                <TableCell className="font-mono tabular-nums text-sm">
-                  {formatDate(row.snapshotDate)}
-                </TableCell>
-                <TableCell className="text-sm font-medium">{row.symbol}</TableCell>
-                <TableCell className="font-mono tabular-nums text-sm text-right">
-                  {formatCurrency(row.underlyingPrice)}
-                </TableCell>
-                <TableCell className="font-mono tabular-nums text-sm text-right text-amber-500">
-                  {formatCurrency(row.gammaFlip)}
-                </TableCell>
-                <TableCell className={`font-mono tabular-nums text-sm text-right ${
-                  row.netGex != null ? (row.netGex > 0 ? "text-emerald-500" : "text-red-500") : ""
-                }`}>
-                  {formatCompactCurrency(row.netGex)}
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+        <table className="w-full text-sm" data-testid="table-history">
+          <thead>
+            <tr className="border-b border-border text-xs text-muted-foreground uppercase tracking-wide">
+              <th className="text-left py-2 pr-4 font-medium">Date</th>
+              <th className="text-left py-2 pr-4 font-medium">Symbol</th>
+              <th className="text-right py-2 pr-4 font-medium">Spot Price</th>
+              <th className="text-right py-2 pr-4 font-medium">Gamma Flip</th>
+              <th className="text-right py-2 pr-4 font-medium">Net GEX</th>
+              <th className="text-right py-2 font-medium">Regime</th>
+            </tr>
+          </thead>
+          <tbody>
+            {snapshots.map((snap: any) => {
+              const price = snap.underlyingPrice ? parseFloat(snap.underlyingPrice) : null;
+              const flip = snap.gammaFlip ? parseFloat(snap.gammaFlip) : null;
+              const gex = snap.netGex ? parseFloat(snap.netGex) : null;
+              const isPositive = price && flip ? price > flip : null;
+              return (
+                <tr key={snap.id} className="border-b border-border/50 hover:bg-muted/30 transition-colors">
+                  <td className="py-2 pr-4 font-mono text-xs tabular-nums">{snap.snapshotDate}</td>
+                  <td className="py-2 pr-4 font-semibold">{snap.symbol}</td>
+                  <td className="py-2 pr-4 text-right font-mono tabular-nums">
+                    {price ? formatPrice(price) : "—"}
+                  </td>
+                  <td className="py-2 pr-4 text-right font-mono tabular-nums text-amber-400">
+                    {flip ? formatPrice(flip) : "—"}
+                  </td>
+                  <td className={`py-2 pr-4 text-right font-mono tabular-nums ${gex && gex >= 0 ? "text-green-500" : "text-red-500"}`}>
+                    {gex ? formatGex(gex) : "—"}
+                  </td>
+                  <td className="py-2 text-right">
+                    {isPositive !== null ? (
+                      <span className={`inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-full ${
+                        isPositive ? "bg-green-500/10 text-green-500" : "bg-red-500/10 text-red-500"
+                      }`}>
+                        <span className={`w-1.5 h-1.5 rounded-full ${isPositive ? "bg-green-500" : "bg-red-500"}`} />
+                        {isPositive ? "Positive" : "Negative"}
+                      </span>
+                    ) : "—"}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
       </div>
     </Card>
   );
