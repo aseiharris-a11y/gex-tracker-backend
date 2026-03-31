@@ -1,0 +1,25 @@
+import { sqliteTable, text, integer } from "drizzle-orm/sqlite-core";
+import { createInsertSchema } from "drizzle-zod";
+import { z } from "zod";
+
+export const settings = sqliteTable("settings", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  key: text("key").notNull().unique(),
+  value: text("value").notNull(),
+});
+
+export const gexSnapshots = sqliteTable("gex_snapshots", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  symbol: text("symbol").notNull(),
+  snapshotDate: text("snapshot_date").notNull(),
+  data: text("data").notNull(),
+  createdAt: text("created_at").notNull(),
+});
+
+export const insertSettingSchema = createInsertSchema(settings).omit({ id: true });
+export type InsertSetting = z.infer<typeof insertSettingSchema>;
+export type Setting = typeof settings.$inferSelect;
+
+export const insertGexSnapshotSchema = createInsertSchema(gexSnapshots).omit({ id: true });
+export type InsertGexSnapshot = z.infer<typeof insertGexSnapshotSchema>;
+export type GexSnapshot = typeof gexSnapshots.$inferSelect;
