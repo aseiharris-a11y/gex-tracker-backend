@@ -1,5 +1,5 @@
-import { useState, useEffect } from "react";
-import { useQuery, useMutation } from "@tanstack/react-query";
+import { useState, useEffect, useMemo } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { queryClient } from "@/lib/queryClient";
 import { Button } from "@/components/ui/button";
@@ -10,14 +10,36 @@ import { GexChart } from "@/components/gex-chart";
 import { HistoryTable } from "@/components/history-table";
 import { SettingsModal } from "@/components/settings-modal";
 import { OptionChain } from "@/components/option-chain";
+import { ExpirationFilter } from "@/components/expiration-filter";
+import { computeGexFromChain } from "@/lib/compute-gex";
 import { RefreshCw, Sun, Moon, AlertTriangle, Key, Play } from "lucide-react";
 import { timeAgo } from "@/lib/format";
+
+interface ChainOption {
+  expiration: string;
+  type: "C" | "P";
+  strike: number;
+  gamma: number;
+  openInterest: number;
+  volume: number;
+  delta: number;
+}
+
+interface ChainResponse {
+  symbol: string;
+  spot: number;
+  iv30: number;
+  expirations: string[];
+  options: ChainOption[];
+  lastUpdate: string;
+}
 
 export default function Dashboard() {
   const [symbol, setSymbol] = useState<"SPY" | "SPX">("SPY");
   const [isDark, setIsDark] = useState(true);
   const [lastFetched, setLastFetched] = useState<string | null>(null);
   const [demoMode, setDemoMode] = useState(false);
+  const [selectedExpiration, setSelectedExpiration] = useState<string | null>(null);
 
   useEffect(() => {
     if (isDark) {
@@ -26,6 +48,11 @@ export default function Dashboard() {
       document.documentElement.classList.remove("dark");
     }
   }, [isDark]);
+
+  // Reset expiration filter when symbol changes
+  useEffect(() => {
+    setSelectedExpiration(null);
+  }, [symbol]);
 
   // Check if API key is set
   const { data: apiKeySetting } = useQuery<{ key: string; value: string | null; isSet?: boolean }>({
@@ -36,7 +63,7 @@ export default function Dashboard() {
   const dataEnabled = !!hasApiKey || demoMode;
   const apiPrefix = demoMode ? "/api/demo" : "/api";
 
-  // GEX data
+  // GEX data (aggregate — used when "All" is selected)
   const {
     data: gexData,
     isLoading: gexLoading,
@@ -56,7 +83,7 @@ export default function Dashboard() {
     retry: false,
   });
 
-  // Levels data
+  // Levels data (aggregate)
   const {
     data: levelsData,
     isLoading: levelsLoading,
@@ -74,6 +101,42 @@ export default function Dashboard() {
     retry: false,
   });
 
+  // Chain data — fetch for expiration picker and per-expiration GEX computation
+  const chainUrl = demoMode
+    ? `/api/demo/chain/${symbol}`
+    : `/api/chain/${symbol}`;
+
+  const {
+    data: chainData,
+    isLoading: chainLoading,
+  } = useQuery<ChainResponse>({
+    queryKey: [chainUrl],
+    queryFn: async () => {
+      const res = await apiRequest("GET", chainUrl);
+      return res.json();
+    },
+    staleTime: demoMode ? Infinity : 60 * 1000,
+    retry: false,
+  });
+
+  // Available expirations from chain data
+  const expirations = useMemo(() => chainData?.expirations ?? [], [chainData]);
+
+  // Compute expiration-specific GEX when a specific expiration is selected
+  const computedData = useMemo(() => {
+    if (!selectedExpiration || !chainData || !chainData.options.length) return null;
+    return computeGexFromChain(
+      chainData.options,
+      selectedExpiration,
+      chainData.spot,
+      symbol,
+    );
+  }, [selectedExpiration, chainData, symbol]);
+
+  // Decide which data to use for the dashboard
+  const activeGexData = selectedExpiration && computedData ? computedData.gexData : gexData;
+  const activeLevelsData = selectedExpiration && computedData ? computedData.levelsData : levelsData;
+
   // History
   const { data: historyData, isLoading: historyLoading } = useQuery({
     queryKey: ["/api/history", symbol],
@@ -84,17 +147,18 @@ export default function Dashboard() {
     staleTime: 60 * 1000,
   });
 
-  const isLoading = gexLoading || levelsLoading;
+  const isLoading = (gexLoading || levelsLoading) && !selectedExpiration;
   const isFetching = gexFetching || levelsFetching;
-  const hasError = !demoMode && (gexError || levelsError);
+  const hasError = !demoMode && (gexError || levelsError) && !selectedExpiration;
 
   const handleRefresh = () => {
     refetchGex();
     refetchLevels();
+    queryClient.invalidateQueries({ queryKey: [chainUrl] });
     queryClient.invalidateQueries({ queryKey: ["/api/history", symbol] });
   };
 
-  const spotPrice = gexData?.underlying_price || levelsData?.underlying_price || 0;
+  const spotPrice = activeGexData?.underlying_price || activeLevelsData?.underlying_price || 0;
 
   return (
     <div className="min-h-screen bg-background">
@@ -242,14 +306,31 @@ export default function Dashboard() {
               </div>
             )}
 
+            {/* Expiration Filter — shown when data is available */}
+            {dataEnabled && expirations.length > 0 && (
+              <ExpirationFilter
+                expirations={expirations}
+                selectedExpiration={selectedExpiration}
+                onSelect={setSelectedExpiration}
+              />
+            )}
+
+            {/* Active expiration indicator */}
+            {selectedExpiration && (
+              <div className="flex items-center gap-2 text-[11px] text-amber-400/80 font-mono">
+                <span className="inline-block w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
+                Filtered to {selectedExpiration} expiry — GEX computed from CBOE chain data
+              </div>
+            )}
+
             {/* KPI Cards */}
-            <KpiCards gexData={gexData} levelsData={levelsData} isLoading={isLoading && dataEnabled} />
+            <KpiCards gexData={activeGexData} levelsData={activeLevelsData} isLoading={isLoading && dataEnabled} />
 
             {/* Key Levels */}
-            <KeyLevels levelsData={levelsData} spotPrice={spotPrice} isLoading={levelsLoading && dataEnabled} />
+            <KeyLevels levelsData={activeLevelsData} spotPrice={spotPrice} isLoading={levelsLoading && dataEnabled && !selectedExpiration} />
 
             {/* GEX Chart */}
-            <GexChart gexData={gexData} isLoading={gexLoading && dataEnabled} />
+            <GexChart gexData={activeGexData} isLoading={gexLoading && dataEnabled && !selectedExpiration} />
 
             {/* History */}
             <HistoryTable snapshots={historyData || []} isLoading={historyLoading} />
@@ -260,7 +341,11 @@ export default function Dashboard() {
               <a href="https://flashalpha.com" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
                 FlashAlpha
               </a>
-              {" "}· Options data for informational purposes only · Not financial advice
+              {" "}· Options data via{" "}
+              <a href="https://cboe.com" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
+                CBOE
+              </a>
+              {" "}· For informational purposes only · Not financial advice
             </div>
           </TabsContent>
 
