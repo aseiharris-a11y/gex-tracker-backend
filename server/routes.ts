@@ -425,6 +425,11 @@ export async function registerRoutes(
   // Initialize VAPID keys on startup (non-blocking)
   ensureVapidKeys().catch((e) => console.error("[push] VAPID init error:", e));
 
+  // Health check
+  app.get("/api/health", (_req, res) => {
+    res.json({ status: "ok", timestamp: new Date().toISOString() });
+  });
+
   // Settings
   app.get("/api/settings/:key", async (req, res) => {
     try {
