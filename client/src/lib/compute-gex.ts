@@ -112,19 +112,50 @@ export function computeGexFromChain(
     });
   }
 
-  // Find gamma flip: the strike where cumulative net GEX crosses zero
-  // Starting from lowest strike, accumulate — the flip is where sign changes
+  // Find gamma flip: smoothed zero-crossing of per-strike net GEX
+  // Use a 5-strike rolling window to smooth noisy single-strike spikes,
+  // then find the crossing nearest to (and preferably above) spot.
   let gammaFlip = spot;
-  for (let i = 0; i < strikes.length - 1; i++) {
-    if (strikes[i].net_gex <= 0 && strikes[i + 1].net_gex > 0) {
-      // Interpolate between these two strikes
-      const s1 = strikes[i].strike;
-      const s2 = strikes[i + 1].strike;
-      const g1 = strikes[i].net_gex;
-      const g2 = strikes[i + 1].net_gex;
-      gammaFlip = s1 + (s2 - s1) * (-g1) / (g2 - g1);
-      break;
+  const windowSize = 5;
+  const smoothed: { strike: number; smoothGex: number }[] = [];
+  for (let i = 0; i < strikes.length; i++) {
+    let sum = 0;
+    let count = 0;
+    for (let j = Math.max(0, i - Math.floor(windowSize / 2)); j <= Math.min(strikes.length - 1, i + Math.floor(windowSize / 2)); j++) {
+      sum += strikes[j].net_gex;
+      count++;
     }
+    smoothed.push({ strike: strikes[i].strike, smoothGex: sum / count });
+  }
+  
+  let bestFlip = -1;
+  let bestDist = Infinity;
+  for (let i = 0; i < smoothed.length - 1; i++) {
+    if (smoothed[i].smoothGex <= 0 && smoothed[i + 1].smoothGex > 0) {
+      const s1 = smoothed[i].strike;
+      const s2 = smoothed[i + 1].strike;
+      const g1 = smoothed[i].smoothGex;
+      const g2 = smoothed[i + 1].smoothGex;
+      const crossStrike = s1 + (s2 - s1) * (-g1) / (g2 - g1);
+      const dist = crossStrike >= spot ? (crossStrike - spot) : (spot - crossStrike) + 10000;
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestFlip = crossStrike;
+      }
+    }
+  }
+  
+  if (bestFlip > 0) {
+    gammaFlip = bestFlip;
+  } else if (totalNetGex < 0 && strikes.length > 0) {
+    // Deeply negative gamma — flip is above observed range
+    for (let i = strikes.length - 1; i >= 0; i--) {
+      if (strikes[i].net_gex > 0 && strikes[i].strike > spot) {
+        gammaFlip = strikes[i].strike;
+        break;
+      }
+    }
+    if (gammaFlip <= spot) gammaFlip = spot * 1.03;
   }
 
   // Find key levels

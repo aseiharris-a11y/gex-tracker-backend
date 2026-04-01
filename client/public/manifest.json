@@ -1,0 +1,26 @@
+{
+  "name": "GEX Tracker — Gamma Exposure Dashboard",
+  "short_name": "GEX Tracker",
+  "description": "Track SPY/SPX gamma exposure, gamma flip zones, and key options levels",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0a0f1a",
+  "theme_color": "#0a0f1a",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "categories": ["finance", "business"],
+  "scope": "./"
+}

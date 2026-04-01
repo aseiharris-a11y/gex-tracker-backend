@@ -7,9 +7,10 @@ interface KpiCardsProps {
   gexData: any;
   levelsData: any;
   isLoading: boolean;
+  barchartData?: { gamma_flip: number | null; call_wall: number | null; put_wall: number | null; iv: number | null } | null;
 }
 
-export function KpiCards({ gexData, levelsData, isLoading }: KpiCardsProps) {
+export function KpiCards({ gexData, levelsData, isLoading, barchartData }: KpiCardsProps) {
   if (isLoading) {
     return (
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -55,6 +56,11 @@ export function KpiCards({ gexData, levelsData, isLoading }: KpiCardsProps) {
         {spotPrice && gammaFlip ? (
           <div className={`text-xs font-mono tabular-nums mt-0.5 ${flipDistance >= 0 ? "text-green-500" : "text-red-500"}`}>
             {formatPercent(flipDistance)} from spot
+          </div>
+        ) : null}
+        {barchartData?.gamma_flip ? (
+          <div className="text-[10px] text-muted-foreground mt-1 font-mono" data-testid="text-barchart-flip">
+            Barchart: {formatPrice(barchartData.gamma_flip)}
           </div>
         ) : null}
       </Card>

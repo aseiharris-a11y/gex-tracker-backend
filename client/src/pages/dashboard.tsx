@@ -11,9 +11,13 @@ import { HistoryTable } from "@/components/history-table";
 import { SettingsModal } from "@/components/settings-modal";
 import { OptionChain } from "@/components/option-chain";
 import { ExpirationFilter } from "@/components/expiration-filter";
+import { ExpirationExplorer } from "@/components/expiration-explorer";
+import { SqueezeScanner } from "@/components/squeeze-scanner";
 import { computeGexFromChain } from "@/lib/compute-gex";
 import { RefreshCw, Sun, Moon, AlertTriangle, Key, Play } from "lucide-react";
 import { timeAgo } from "@/lib/format";
+import { PushNotifications } from "@/components/push-notifications";
+import { InstallPrompt } from "@/components/install-prompt";
 
 interface ChainOption {
   expiration: string;
@@ -137,6 +141,17 @@ export default function Dashboard() {
   const activeGexData = selectedExpiration && computedData ? computedData.gexData : gexData;
   const activeLevelsData = selectedExpiration && computedData ? computedData.levelsData : levelsData;
 
+  // Barchart reference data (supplementary)
+  const { data: barchartData } = useQuery<{ gamma_flip: number | null; call_wall: number | null; put_wall: number | null; iv: number | null }>({
+    queryKey: ["/api/barchart", symbol],
+    queryFn: async () => {
+      const res = await apiRequest("GET", `/api/barchart/${symbol}`);
+      return res.json();
+    },
+    staleTime: 5 * 60 * 1000,
+    retry: false,
+  });
+
   // History
   const { data: historyData, isLoading: historyLoading } = useQuery({
     queryKey: ["/api/history", symbol],
@@ -156,6 +171,7 @@ export default function Dashboard() {
     refetchLevels();
     queryClient.invalidateQueries({ queryKey: [chainUrl] });
     queryClient.invalidateQueries({ queryKey: ["/api/history", symbol] });
+    queryClient.invalidateQueries({ queryKey: ["/api/barchart", symbol] });
   };
 
   const spotPrice = activeGexData?.underlying_price || activeLevelsData?.underlying_price || 0;
@@ -224,6 +240,9 @@ export default function Dashboard() {
               </span>
             )}
 
+            {/* Push notifications */}
+            <PushNotifications />
+
             {/* Theme toggle */}
             <Button
               variant="ghost"
@@ -260,6 +279,20 @@ export default function Dashboard() {
               data-testid="tab-option-chain"
             >
               Option Chain
+            </TabsTrigger>
+            <TabsTrigger
+              value="expirations"
+              className="h-7 px-4 text-xs font-medium"
+              data-testid="tab-expirations"
+            >
+              Expirations
+            </TabsTrigger>
+            <TabsTrigger
+              value="squeeze"
+              className="h-7 px-4 text-xs font-medium"
+              data-testid="tab-squeeze"
+            >
+              Squeeze Scanner
             </TabsTrigger>
           </TabsList>
 
@@ -324,7 +357,7 @@ export default function Dashboard() {
             )}
 
             {/* KPI Cards */}
-            <KpiCards gexData={activeGexData} levelsData={activeLevelsData} isLoading={isLoading && dataEnabled} />
+            <KpiCards gexData={activeGexData} levelsData={activeLevelsData} isLoading={isLoading && dataEnabled} barchartData={barchartData} />
 
             {/* Key Levels */}
             <KeyLevels levelsData={activeLevelsData} spotPrice={spotPrice} isLoading={levelsLoading && dataEnabled && !selectedExpiration} />
@@ -345,6 +378,10 @@ export default function Dashboard() {
               <a href="https://cboe.com" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
                 CBOE
               </a>
+              {" "}· Reference levels via{" "}
+              <a href="https://barchart.com" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
+                Barchart
+              </a>
               {" "}· For informational purposes only · Not financial advice
             </div>
           </TabsContent>
@@ -357,8 +394,21 @@ export default function Dashboard() {
               apiPrefix={apiPrefix}
             />
           </TabsContent>
+
+          {/* Expirations tab */}
+          <TabsContent value="expirations" className="mt-0">
+            <ExpirationExplorer symbol={symbol} demoMode={demoMode} />
+          </TabsContent>
+
+          {/* Squeeze Scanner tab */}
+          <TabsContent value="squeeze" className="mt-0">
+            <SqueezeScanner symbol={symbol} demoMode={demoMode} />
+          </TabsContent>
         </Tabs>
       </main>
+
+      {/* iOS / Android install prompt */}
+      <InstallPrompt />
     </div>
   );
 }

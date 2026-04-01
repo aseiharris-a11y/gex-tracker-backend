@@ -160,3 +160,35 @@
 .regime-pulse {
   animation: regime-pulse 2s ease-in-out infinite;
 }
+
+/* ─── iOS Safe Area / PWA ───────────────────────────────────────────────────── */
+
+/* iOS safe areas for notch / Dynamic Island */
+html {
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+/* iOS rubber-band scroll fix */
+body {
+  overscroll-behavior-y: contain;
+}
+
+/* PWA standalone mode adjustments */
+@media all and (display-mode: standalone) {
+  body {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior: none;
+  }
+  /* Allow text selection in data areas */
+  .font-mono, table, [data-testid*="text-"] {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+}
+
+/* Bottom safe area padding for tab bars */
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}

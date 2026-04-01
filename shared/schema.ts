@@ -19,10 +19,20 @@ export const gexSnapshots = sqliteTable("gex_snapshots", {
   createdAt: text("created_at").notNull(),
 });
 
+export const pushSubscriptions = sqliteTable("push_subscriptions", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  endpoint: text("endpoint").notNull().unique(),
+  keys: text("keys").notNull(), // JSON string of {p256dh, auth}
+  createdAt: text("created_at").notNull(),
+});
+
 export const insertSettingSchema = createInsertSchema(settings).omit({ id: true });
 export const insertSnapshotSchema = createInsertSchema(gexSnapshots).omit({ id: true });
+export const insertPushSubscriptionSchema = createInsertSchema(pushSubscriptions).omit({ id: true });
 
 export type Setting = typeof settings.$inferSelect;
 export type InsertSetting = z.infer<typeof insertSettingSchema>;
 export type GexSnapshot = typeof gexSnapshots.$inferSelect;
 export type InsertGexSnapshot = z.infer<typeof insertSnapshotSchema>;
+export type PushSubscription = typeof pushSubscriptions.$inferSelect;
+export type InsertPushSubscription = z.infer<typeof insertPushSubscriptionSchema>;
